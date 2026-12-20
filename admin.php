@@ -12,20 +12,18 @@ $result = $conn->query($sql);
 
 // Delete User
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete-user'])) {
-    $userId = $_POST['delete-user'];
+    $userId = (int) $_POST['delete-user'];
 
     // Perform the deletion
-    $deleteSql = "DELETE FROM users WHERE id = $userId";
-    $conn->query($deleteSql);
+    db_query($conn, "DELETE FROM users WHERE id = ?", "i", [$userId]);
 }
 
 // Block User
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['block-user'])) {
-    $userId = $_POST['block-user'];
+    $userId = (int) $_POST['block-user'];
 
     // Perform the update
-    $blockSql = "UPDATE users SET status = 'Blocked' WHERE id = $userId";
-    $conn->query($blockSql);
+    db_query($conn, "UPDATE users SET status = 'Blocked' WHERE id = ?", "i", [$userId]);
 }
 
 // Export User Data as CSV
@@ -63,24 +61,29 @@ $productsResult = $conn->query($productsSql);
 
 // Add or modify product
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save-product'])) {
-    $productId = $_POST['product-id'];
+    $productId = $_POST['product-id'] === '' ? '' : (int) $_POST['product-id'];
     $name = $_POST['name'];
     $category = $_POST['category'];
     $description = $_POST['description'];
-    $price = $_POST['price'];
-    $availableStock = $_POST['available-stock'];
+    $price = (float) $_POST['price'];
+    $availableStock = (int) $_POST['available-stock'];
     $season = $_POST['season'];
     $size = $_POST['size'];
     $customizable = isset($_POST['customizable']) ? 1 : 0;
     $color = $_POST['color'];
-    
+
     // Handle image upload
+    // Only real images with an image extension, saved under a random name,
+    // so nobody can upload a .php file and run it on the server.
     $targetDir = 'PImages/';
-    $targetFile = $targetDir . basename($_FILES['image']['name']);
-    $imageFileType = strtolower(pathinfo($targetFile, PATHINFO_EXTENSION));
+    $imageFileType = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+    $allowedTypes = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+    $targetFile = $targetDir . bin2hex(random_bytes(8)) . '.' . $imageFileType;
 
     // Check if a valid image
-    if (getimagesize($_FILES['image']['tmp_name'])) {
+    if (in_array($imageFileType, $allowedTypes, true)
+        && is_uploaded_file($_FILES['image']['tmp_name'])
+        && getimagesize($_FILES['image']['tmp_name'])) {
         // Move the uploaded file to the target directory
         move_uploaded_file($_FILES['image']['tmp_name'], $targetFile);
 
@@ -88,12 +91,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save-product'])) {
 
         if (empty($productId)) {
             // new product
-            $insertSql = "INSERT INTO products (Name, Category, Description, Price, AvailableStock, Season, Size, Customizable, Color, Image) VALUES ('$name', '$category', '$description', $price, $availableStock, '$season', '$size', $customizable, '$color', '$image')";
-            $conn->query($insertSql);
+            db_query($conn,
+                "INSERT INTO products (Name, Category, Description, Price, AvailableStock, Season, Size, Customizable, Color, Image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "sssdississ", [$name, $category, $description, $price, $availableStock, $season, $size, $customizable, $color, $image]);
         } else {
             // existing product
-            $updateSql = "UPDATE products SET Name = '$name', Category = '$category', Description = '$description', Price = $price, AvailableStock = $availableStock, Season = '$season', Size = '$size', Customizable = $customizable, Color = '$color', Image = '$image' WHERE ProductID = $productId";
-            $conn->query($updateSql);
+            db_query($conn,
+                "UPDATE products SET Name = ?, Category = ?, Description = ?, Price = ?, AvailableStock = ?, Season = ?, Size = ?, Customizable = ?, Color = ?, Image = ? WHERE ProductID = ?",
+                "sssdississi", [$name, $category, $description, $price, $availableStock, $season, $size, $customizable, $color, $image, $productId]);
         }
 
         header('Location: admin.php?page=products');
@@ -106,10 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save-product'])) {
 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete-product'])) {
-    $productId = $_POST['delete-product'];
+    $productId = (int) $_POST['delete-product'];
 
-    $deleteSql = "DELETE FROM products WHERE ProductID = $productId";
-    $conn->query($deleteSql);
+    db_query($conn, "DELETE FROM products WHERE ProductID = ?", "i", [$productId]);
 }
 
 
@@ -118,15 +122,14 @@ $ordersResult = $conn->query($ordersSql);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update-status']) && isset($_POST['order-id'])) {
     $status = $_POST['update-status'];
-    $orderId = $_POST['order-id'];
+    $orderId = (int) $_POST['order-id'];
 
-    $updateSql = "UPDATE orders SET Status = '$status' WHERE OrderID = $orderId";
-    $conn->query($updateSql);
-    $emailSql = "SELECT u.id, u.email, o.*
-             FROM orders o
-             INNER JOIN users u ON o.UserID = u.id
-             WHERE o.OrderID = $orderId";
-    $emailResult = $conn->query($emailSql);
+    db_query($conn, "UPDATE orders SET Status = ? WHERE OrderID = ?", "si", [$status, $orderId]);
+    $emailResult = db_query($conn,
+        "SELECT u.id, u.email, o.*
+         FROM orders o
+         INNER JOIN users u ON o.UserID = u.id
+         WHERE o.OrderID = ?", "i", [$orderId]);
     if ($emailResult && $emailResult->num_rows > 0) {
         $row = $emailResult->fetch_assoc();
         $email = $row['email'];
@@ -152,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update-status']) && i
             $error = "Error sending email. Please try again later.";
             echo "<script>alert('$error');</script>";
         }
-    
+
     }
 }
 
@@ -202,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update-status']) && i
         document.getElementById('color').value = color;
         document.getElementById('save-product').innerText = 'Update';
     }
-    
+
 </script>
 
 <body>
@@ -260,15 +263,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update-status']) && i
                                <?php } ?>
                             </tbody>
                         </table>
-                    </div>    
+                    </div>
 
                 <form method="POST">
                     <button type="submit" name="export-users" id="export-users">Export Users Data</button>
                 </form>
-            </div>    
-            </div>    
-                
-                
+            </div>
+            </div>
+
+
                 <?php } elseif (isset($_GET['page']) && $_GET['page'] === 'products') { ?>
         <div id="content2">
             <div id="contentflex2">
@@ -374,9 +377,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update-status']) && i
                 </div>
             </div>
         </div>
-                
-                
-        
+
+
+
         <?php } elseif (isset($_GET['page']) && $_GET['page'] === 'orders') { ?>
      <div id="content4">
         <div id="contentflex4">
@@ -420,9 +423,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update-status']) && i
               <td>
                 <?php
                     // Fetch product details for the current order from order_details table
-                    $orderID = $row['OrderID'];
-                    $productSql = "SELECT * FROM order_details WHERE OrderID = $orderID";
-                    $productResult = $conn->query($productSql);
+                    $orderID = (int) $row['OrderID'];
+                    $productResult = db_query($conn, "SELECT * FROM order_details WHERE OrderID = ?", "i", [$orderID]);
 
                     if ($productResult && $productResult->num_rows > 0) {
                         while ($productRow = $productResult->fetch_assoc()) {

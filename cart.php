@@ -9,26 +9,29 @@ if (!isset($_SESSION['email'])) {
 
 $userEmail = $_SESSION['email'];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete-product'])) {
-    $productId = $_POST['delete-product'];
-    $deleteSql = "DELETE FROM cart WHERE ProductID = $productId";
-    $conn->query($deleteSql);
-}
+$cartData = array();
+$totalAmount = 0;
+$gstAmount = 0;
+$finalTotal = 0;
 
-$sql = "SELECT id FROM users WHERE email = '$userEmail'";
-$result = $conn->query($sql);
+$result = db_query($conn, "SELECT id FROM users WHERE email = ?", "s", [$userEmail]);
 
-if ($result->num_rows > 0) {
+if ($result && $result->num_rows > 0) {
   $row = $result->fetch_assoc();
   $userID = $row['id'];
 
-  $sql = "SELECT * FROM cart WHERE UserID = '$userID'";
-  $result = $conn->query($sql);
+  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete-product'])) {
+    // Only remove the item from this user's own cart.
+    db_query($conn, "DELETE FROM cart WHERE ProductID = ? AND UserID = ?", "ii",
+      [(int) $_POST['delete-product'], $userID]);
+  }
+
+  $result = db_query($conn, "SELECT * FROM cart WHERE UserID = ?", "i", [$userID]);
 
   // empty array to store the cart data
   $cartData = array();
 
-  if ($result->num_rows > 0) {
+  if ($result && $result->num_rows > 0) {
     // Iterate over the cart data and store each row in the array
     while ($row = $result->fetch_assoc()) {
       $cartData[] = $row;

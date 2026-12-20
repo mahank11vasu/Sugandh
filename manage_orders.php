@@ -8,29 +8,26 @@ if (!isset($_SESSION['email'])) {
 }
 
 $email = $_SESSION['email'];
-$userSql = "SELECT id FROM users WHERE email = '$email'";
-$userResult = $conn->query($userSql);
+$userResult = db_query($conn, "SELECT id FROM users WHERE email = ?", "s", [$email]);
 
 if ($userResult && $userResult->num_rows > 0) {
     $userRow = $userResult->fetch_assoc();
     $userId = $userRow['id'];
 
-    $ordersSql = "SELECT * FROM orders WHERE UserID = $userId";
-    $ordersResult = $conn->query($ordersSql);
+    $ordersResult = db_query($conn, "SELECT * FROM orders WHERE UserID = ?", "i", [$userId]);
 }
 
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cancel-order'])) {
-    $orderId = $_POST['cancel-order'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cancel-order']) && isset($userId)) {
+    $orderId = (int) $_POST['cancel-order'];
 
-    $statusSql = "SELECT Status FROM orders WHERE OrderID = $orderId";
-    $statusResult = $conn->query($statusSql);
-    $statusRow = $statusResult->fetch_assoc();
-    $orderStatus = $statusRow['Status'];
+    // Only look at the order if it belongs to the logged-in user.
+    $statusResult = db_query($conn, "SELECT Status FROM orders WHERE OrderID = ? AND UserID = ?", "ii", [$orderId, $userId]);
+    $statusRow = ($statusResult && $statusResult->num_rows > 0) ? $statusResult->fetch_assoc() : null;
+    $orderStatus = $statusRow ? $statusRow['Status'] : null;
 
     if ($orderStatus === 'Pending' || $orderStatus === 'Processing' || $orderStatus === 'Shipped') {
-        $cancelSql = "UPDATE orders SET Status = 'Cancelled' WHERE OrderID = $orderId";
-        $conn->query($cancelSql);
+        db_query($conn, "UPDATE orders SET Status = 'Cancelled' WHERE OrderID = ? AND UserID = ?", "ii", [$orderId, $userId]);
 
         $to = $email;
         $subject = "Order Cancelled";
@@ -111,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cancel-order'])) {
                 <th>Total Amount</th>
                 <th>Status</th>
                 <th>Action</th>
-                <th>Product Details</th> 
+                <th>Product Details</th>
             </tr>
           </thead>
           <tbody>
@@ -131,9 +128,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cancel-order'])) {
                 </td>
                 <td>
                     <?php
-                    $orderID = $row['OrderID'];
-                    $productSql = "SELECT * FROM order_details WHERE OrderID = $orderID";
-                    $productResult = $conn->query($productSql);
+                    $orderID = (int) $row['OrderID'];
+                    $productResult = db_query($conn, "SELECT * FROM order_details WHERE OrderID = ?", "i", [$orderID]);
 
                     if ($productResult && $productResult->num_rows > 0) {
                         while ($productRow = $productResult->fetch_assoc()) {

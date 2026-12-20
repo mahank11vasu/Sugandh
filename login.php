@@ -13,11 +13,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo '<script>window.location.href = "index.php";</script>';
         exit();
     } else {
-        $sql = "SELECT * FROM users WHERE email = '$email' AND password = '$password'";
-        $result = $conn->query($sql);
+        $result = db_query($conn, "SELECT * FROM users WHERE email = ?", "s", [$email]);
+        $row = ($result && $result->num_rows === 1) ? $result->fetch_assoc() : null;
 
-        if ($result->num_rows === 1) {
-            $row = $result->fetch_assoc();
+        $valid = false;
+        if ($row) {
+            if (password_verify($password, $row['password'])) {
+                $valid = true;
+            } elseif (hash_equals($row['password'], $password)) {
+                // Old account saved before passwords were hashed: upgrade it now.
+                $valid = true;
+                db_query($conn, "UPDATE users SET password = ? WHERE id = ?", "si",
+                    [password_hash($password, PASSWORD_DEFAULT), $row['id']]);
+            }
+        }
+
+        if ($valid) {
+            session_regenerate_id(true);
             if ($row['email'] === 'visit@sugandh.shop') {
                 // Admin 
                 $_SESSION['email'] = $email;

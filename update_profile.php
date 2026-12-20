@@ -16,9 +16,18 @@ $dob = $_POST['dob'];
 $address = $_POST['address'];
 
 $email = $_SESSION['email'];
-$sql = "UPDATE users SET name='$name', phone='$phone', email='$email', password='$password', dob='$dob', address='$address' WHERE email='$email'";
 
-if ($conn->query($sql) === TRUE) {
+if ($password !== '') {
+  $updated = db_query($conn,
+    "UPDATE users SET name = ?, phone = ?, password = ?, dob = ?, address = ? WHERE email = ?",
+    "ssssss", [$name, $phone, password_hash($password, PASSWORD_DEFAULT), $dob, $address, $email]);
+} else {
+  $updated = db_query($conn,
+    "UPDATE users SET name = ?, phone = ?, dob = ?, address = ? WHERE email = ?",
+    "sssss", [$name, $phone, $dob, $address, $email]);
+}
+
+if ($updated === true) {
   echo '<script>alert("Profile updated successfully."); window.location.href = "profile.php";</script>';
   exit();
 } else {

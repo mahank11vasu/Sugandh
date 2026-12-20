@@ -7,12 +7,11 @@
     exit();
   }
 
-  
-  $email = $_SESSION['email'];
-  $sql = "SELECT * FROM users WHERE email = '$email'";
-  $result = $conn->query($sql);
 
-  if ($result->num_rows === 1) {
+  $email = $_SESSION['email'];
+  $result = db_query($conn, "SELECT * FROM users WHERE email = ?", "s", [$email]);
+
+  if ($result && $result->num_rows === 1) {
     $row = $result->fetch_assoc();
     $id = $row['id'];
     $name = $row['name'];
@@ -73,8 +72,8 @@
           </div>
           <div id="profile4" class="profileitem">
             <a href="logout.php">Logout</a>
-          </div>    
-        </div>    
+          </div>
+        </div>
         <div id="head1">Hello, you can manage your profile here! </div>
 
       <form action="update_profile.php" method="post" onsubmit="return validateForm()" id="formflex">
@@ -88,7 +87,7 @@
 
     <label for="email" class="labels">Email:</label>
     <input type="email" id="email" class="fields"  name="email" value="<?php echo $email; ?>">
-    
+
    </div>
    <div id="row2">
     <label for="password" class="labels">Password:</label>

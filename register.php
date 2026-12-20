@@ -41,9 +41,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (count($errors) === 0) {
-        $sql = "INSERT INTO users (name, email, phone, dob, address, password) VALUES ('$name', '$email', '$phone', '$dob', '$address', '$password')";
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $inserted = db_query($conn,
+            "INSERT INTO users (name, email, phone, dob, address, password) VALUES (?, ?, ?, ?, ?, ?)",
+            "ssssss", [$name, $email, $phone, $dob, $address, $hash]);
 
-        if ($conn->query($sql) === TRUE) {
+        if ($inserted === true) {
            //send email to the user
             $to = $email;
             $subject = "Registration Successful";
@@ -59,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } else {
             // Handle registration failure
-            $error = "Error: " . $sql . "<br>" . $conn->error;
+            $error = "Registration failed. Please try again.";
             echo "<script>alert('$error');</script>";
             echo '<script>window.location.href = "index.php";</script>';
         }

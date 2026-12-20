@@ -9,33 +9,33 @@ $productQuantities = json_decode($jsonData, true);
 session_start();
 $userEmail = $_SESSION['email'];
 
-$sql = "SELECT id FROM users WHERE email = '$userEmail'";
-$result = $conn->query($sql);
+$result = db_query($conn, "SELECT id FROM users WHERE email = ?", "s", [$userEmail]);
 
-if ($result->num_rows > 0) {
+if ($result && $result->num_rows > 0) {
     $row = $result->fetch_assoc();
     $userID = $row['id'];
 
     // Iterate over the productQuantities array
     foreach ($productQuantities as $item) {
-        $productID = $item['productID'];
-        $quantity = $item['quantity'];
+        $productID = (int) $item['productID'];
+        $quantity = max(1, (int) $item['quantity']);
 
-        $sql = "SELECT Image, Name, Description, Price FROM products WHERE ProductID = '$productID'";
-        $result = $conn->query($sql);
+        $result = db_query($conn, "SELECT Image, Name, Description, Price FROM products WHERE ProductID = ?", "i", [$productID]);
 
-        if ($result->num_rows > 0) {
+        if ($result && $result->num_rows > 0) {
             $row = $result->fetch_assoc();
             $image = $row['Image'];
             $name = $row['Name'];
             $description = $row['Description'];
             $price = $row['Price'];
 
-            $sql = "INSERT INTO cart (UserID, ProductID, PName, Quantity, Price, Image) VALUES ('$userID', '$productID', '$name', '$quantity', $price, '$image')";
-            if ($conn->query($sql) === TRUE) {
+            $inserted = db_query($conn,
+                "INSERT INTO cart (UserID, ProductID, PName, Quantity, Price, Image) VALUES (?, ?, ?, ?, ?, ?)",
+                "iisids", [$userID, $productID, $name, $quantity, $price, $image]);
+            if ($inserted === true) {
                 echo "Product added to cart successfully.";
             } else {
-                echo "Error adding product to cart: " . $conn->error;
+                echo "Error adding product to cart.";
             }
         } else {
             echo "Product not found.";

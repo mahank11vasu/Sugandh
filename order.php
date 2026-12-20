@@ -8,9 +8,8 @@ if (!isset($_SESSION['email'])) {
 }
 
 $userEmail = $_SESSION['email'];
-$sql = "SELECT id FROM users WHERE email = '$userEmail'";
-$result = $conn->query($sql);
-if ($result->num_rows > 0) {
+$result = db_query($conn, "SELECT id FROM users WHERE email = ?", "s", [$userEmail]);
+if ($result && $result->num_rows > 0) {
   $row = $result->fetch_assoc();
   $userID = $row['id'];
 }
@@ -22,7 +21,7 @@ if (isset($_POST['cancel'])) {
 
 
 if (isset($_POST['submit'])) {
-   
+
   // Get user information
   $name = $_POST['name'];
   $email = $_POST['email'];
@@ -40,9 +39,10 @@ if (isset($_POST['submit'])) {
   $orderDate = date('Y-m-d H:i:s');
   $totalAmount = $_SESSION['finalTotal'];
   $status = "Pending";
-  $orderSql = "INSERT INTO orders (UserID, OrderDate, TotalAmount, ShippingAddress, Status, PaymentMethod, RecipientName, RecipientPhone) 
-                    VALUES ('$userID', '$orderDate', '$totalAmount', '$address', '$status', '$paymentMethod', '$name', '$phone')";
-  $conn->query($orderSql);
+  db_query($conn,
+    "INSERT INTO orders (UserID, OrderDate, TotalAmount, ShippingAddress, Status, PaymentMethod, RecipientName, RecipientPhone)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "isdsssss", [$userID, $orderDate, $totalAmount, $address, $status, $paymentMethod, $name, $phone]);
 
   $orderId = $conn->insert_id;
 
@@ -55,9 +55,9 @@ if (isset($_POST['submit'])) {
     $price = $row['Price'];
     $image = $row['Image'];
 
-    $detailSql = "INSERT INTO order_details (OrderID, ProductID, Quantity, Image, ProductName, Price) 
-                  VALUES ('$orderId', '$productId', '$quantity', '$image', '$pName', '$price')";
-    $conn->query($detailSql);
+    db_query($conn,
+      "INSERT INTO order_details (OrderID, ProductID, Quantity, Image, ProductName, Price) VALUES (?, ?, ?, ?, ?, ?)",
+      "iiissd", [$orderId, $productId, $quantity, $image, $pName, $price]);
 
     $orderDetails[] = [
       'ProductName' => $pName,
@@ -69,11 +69,9 @@ if (isset($_POST['submit'])) {
   $orderDetailsJson = json_encode($orderDetails);
 
   // Update the order record with the order details JSON
-  $updateOrderSql = "UPDATE orders SET Details = '$orderDetailsJson' WHERE OrderID = '$orderId'";
-  $conn->query($updateOrderSql);
-  
-  $clearCartSql = "DELETE FROM cart WHERE UserID = '$userID'";
-  $conn->query($clearCartSql);
+  db_query($conn, "UPDATE orders SET Details = ? WHERE OrderID = ?", "si", [$orderDetailsJson, $orderId]);
+
+  db_query($conn, "DELETE FROM cart WHERE UserID = ?", "i", [$userID]);
 
   $to = $email;
   $subject = "Order Placed - Pending Confirmation";
@@ -151,8 +149,8 @@ $conn->close();
           </div>
           <div id="profile4" class="profileitem">
             <a href="logout.php">Logout</a>
-          </div>   
-        </div>   
+          </div>
+        </div>
          <div id="content">
             <div id="head">Place your order now!</div>
             <form method="POST" action="order.php" id="formflex">
